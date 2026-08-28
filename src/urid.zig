@@ -1,4 +1,6 @@
 const c = @import("c.zig").headers;
+const atom_debug = @import("atom/debug.zig");
+const builtin = @import("builtin");
 
 pub const URID = u32;
 
@@ -20,7 +22,11 @@ pub const URIDMap = extern struct {
     }
 
     pub fn map(self: Self, uri: []const u8) u32 {
-        return self.map_.?(self.handle, @ptrCast(uri));
+        const id = self.map_.?(self.handle, @ptrCast(uri));
+        if (builtin.mode == .Debug) { // Store URI map
+            atom_debug.UriCollector.append(.{.uid=id, .txt=@constCast(uri)}) catch { @trap(); };
+        }
+        return id;
     }
 };
 
@@ -39,6 +45,6 @@ pub const URIDUnmap = extern struct {
     }
 
     pub fn unmap(self: Self, mapped: u32) []const u8 {
-        return self.unmap_.?(self.handle, mapped);        
+        return self.unmap_.?(self.handle, mapped);
     }
 };

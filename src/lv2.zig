@@ -4,17 +4,22 @@ pub const c = @import("c.zig").headers;
 pub const urid = @import("urid.zig");
 pub const atom = @import("atom/atom.zig");
 pub const state = @import("state.zig");
+pub const worker = @import("worker.zig");
+pub const ui = @import("ui.zig");
 pub const utils = @import("utils.zig");
 pub const Features = utils.Features;
 
 pub const Descriptor = c.LV2_Descriptor;
 
-pub fn Handlers(comptime Handle_: type) type {
+const n_ports = @import("n_ports");
+
+pub fn Handlers(comptime Handle: type) type {
     return struct {
-        run: ?fn (handle: *Handle_, samples: u32) void = null,
-        instantiate: ?fn (handle: *Handle_, descriptor: *const Descriptor, rate: f64, bundle_path: []const u8, features: utils.Features) anyerror!void = null,
-        activate: ?fn (handle: *Handle_) void = null,
-        deactivate: ?fn (handle: *Handle_) void = null,
+        run: ?fn (handle: *Handle, samples: u32) void = null,
+        instantiate: ?fn (handle: *Handle, descriptor: *const Descriptor, rate: f64, bundle_path: []const u8, features: utils.Features) anyerror!void = null,
+        cleanup: ?fn (handle: *Handle) void = null,
+        activate: ?fn (handle: *Handle) void = null,
+        deactivate: ?fn (handle: *Handle) void = null,
         extensionData: ?fn(uri: []const u8) ?*anyopaque = null
     };
 }
@@ -23,19 +28,15 @@ pub const Plugin = struct {
     uri: []const u8,
     Handle: type,
 
-    pub fn exportPlugin(comptime self: Plugin, comptime handlers_: Handlers(self.Handle)) void {
+    pub fn exportPlugin(comptime self: Plugin, comptime handlers: Handlers(self.Handle)) void {
         const lv = struct {
-            const URI_ = self.uri;
-            const handlers = handlers_;
-            const Handle__ = self.Handle;
-
-            fn toHandle(instance: c.LV2_Handle) *Handle__ {
+            fn toHandle(instance: c.LV2_Handle) *self.Handle {
                 return @ptrCast(@alignCast(instance));
             }
 
             pub fn instantiate(descriptor: [*c]const Descriptor, rate: f64, bundle_path: [*c]const u8, features: [*c]const [*c]const c.LV2_Feature) callconv(.c) c.LV2_Handle {
 
-                const handle = std.heap.c_allocator.create(Handle__) catch {
+                const handle = std.heap.c_allocator.create(self.Handle) catch {
                     std.debug.print("Yeah you're kinda screwed!", .{});
                     @trap();
                 };
@@ -52,13 +53,16 @@ pub const Plugin = struct {
             }
 
             pub fn cleanup(instance: c.LV2_Handle) callconv(.c) void {
+                if (handlers.cleanup) |cln| cln(toHandle(instance));
                 std.heap.c_allocator.destroy(toHandle(instance));
             }
 
             pub fn connect_port(instance: c.LV2_Handle, port: u32, data: ?*anyopaque) callconv(.c) void {
                 var hnd = toHandle(instance);
 
-                inline for (std.meta.fields(@TypeOf(hnd.*)), 0..) |field, i| {
+                const np = n_ports.lut(self.uri);
+
+                inline for (std.meta.fields(@TypeOf(hnd.*))[0..np], 0..np) |field, i| {
                     if (i == port) {
                         if (@typeInfo(field.type) != .pointer) {
                             if (@hasDecl(field.type, "connectPort")) @field(@field(hnd, field.name), "connectPort")(data);
@@ -86,7 +90,7 @@ pub const Plugin = struct {
                 if (handlers.run) |rn| rn(toHandle(instance), n_samples);
             }
 
-            pub const __globalDescriptor = Descriptor{ .URI = URI_.ptr, .instantiate = instantiate, .connect_port = connect_port, .activate = activate, .run = run, .deactivate = deactivate, .cleanup = cleanup, .extension_data = extension_data };
+            pub const __globalDescriptor = Descriptor{ .URI = self.uri.ptr, .instantiate = instantiate, .connect_port = connect_port, .activate = activate, .run = run, .deactivate = deactivate, .cleanup = cleanup, .extension_data = extension_data };
 
             pub fn lv2_descriptor(index: u32) callconv(.c) [*c]const Descriptor {
                 return if (index == 0) &__globalDescriptor else null;

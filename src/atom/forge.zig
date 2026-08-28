@@ -69,6 +69,11 @@ pub const AtomForge = extern struct {
         self.URI = map.map(c.LV2_ATOM__URI);
         self.URID = map.map(c.LV2_ATOM__URID);
         self.Vector = map.map(c.LV2_ATOM__Vector);
+
+        //inline for (std.meta.fields(@This())) |field| {
+            //const v = @field(self, field.name);
+            //std.debug.print("forge URIs {s:<25} {d:>3} x{x:02}\n", .{field.name, v, v});
+        //}
     }
 
     /// Access the Atom pointed to by a reference.
@@ -193,13 +198,13 @@ pub const AtomForge = extern struct {
     }
 
     /// Write a null-terminated string body.
-    pub fn stringBody(self: *Self, str: []const u8, len: u32) AtomForgeRef {
-        var out = self.raw(@ptrCast(str), len);
-        if (out and o: {
+    pub fn stringBody(self: *Self, str: []const u8) AtomForgeRef {
+        var out = self.raw(@ptrCast(str), @truncate(str.len));
+        if (out > 0 and o: {
             out = self.raw(@ptrCast(""), 1);
             break :o out;
-        }) {
-            self.pad(len + 1);
+        } > 0) {
+            self.pad(@as(u32, @truncate(str.len)) + 1);
         }
         return out;
     }
@@ -209,7 +214,7 @@ pub const AtomForge = extern struct {
             .size = size,
             .kind = kind
         };
-        return self.raw(@ptrCast(&at), @truncate(@sizeOf(at)));
+        return self.raw(@ptrCast(&at), @truncate(@sizeOf(atom.Atom)));
     }
 
     pub fn writeAtomPrimitive(self: *Self, at: *atom.Atom) AtomForgeRef {
@@ -286,7 +291,7 @@ pub const AtomForge = extern struct {
     //                       LV2_URID              id,
     //                       LV2_URID              otype)
     pub fn writeObject(self: *Self,  frame: *AtomForgeFrame, id: urid.URID, otype: urid.URID) AtomForgeRef {
-        const aa : u32 = @truncate(@sizeOf(atom.AtomObject));
+        const aa : u32 = @truncate(@sizeOf(atom.AtomObjectBody));
         var oo = atom.AtomObject{
             .atom = .{
                 .size = @bitCast(aa),
@@ -312,6 +317,56 @@ pub const AtomForge = extern struct {
         };
         return self.write(&oo, 2*@sizeOf(u32));
     }
+
+    // port of:
+    // static inline LV2_Atom_Forge_Ref
+    // lv2_atom_forge_vector_head(LV2_Atom_Forge*       forge,
+    //                            LV2_Atom_Forge_Frame* frame,
+    //                            uint32_t              child_size,
+    //                            uint32_t              child_type)
+    pub fn writeVectorHead(self: *Self, frame: *AtomForgeFrame, child_size: u32, child_type: u32) AtomForgeRef {
+        const aa : u32 = @truncate(@sizeOf(atom.AtomVectorBody));
+        var vech = atom.AtomVector{
+            .atom = .{
+                .size = @bitCast(aa),
+                .kind = self.Vector,
+            },
+            .body = .{
+                .child_size = child_size,
+                .child_type = child_type,
+            },
+        };
+        const ee : u32 = @truncate(@sizeOf(atom.AtomVector));
+        return self.push(frame, self.write(@ptrCast(&vech), @bitCast(ee)));
+    }
+
+    // port of:
+    // static inline LV2_Atom_Forge_Ref
+    // lv2_atom_forge_typed_string(LV2_Atom_Forge* forge,
+    //                             uint32_t        type,
+    //                             const char*     str,
+    //                             uint32_t        len)
+    pub fn writeTypedString(self: *Self, kind : u32, str: []u8) AtomForgeRef {
+        var out = self.writeAtom(@truncate(str.len), kind);
+        if (out > 0) {
+            if(self.stringBody(str) == 0) {
+                var atm = self.deref(out);
+                atm.size = 0;
+                atm.kind = 0;
+                out = 0;
+            }
+        }
+        return out;
+    }
+
+    // port of:
+    // static inline LV2_Atom_Forge_Ref
+    // lv2_atom_forge_path(LV2_Atom_Forge* forge, const char* path, uint32_t len)
+    // in forge.h, the comment reads: Write an atom:Path.  Note that `path` need not be NULL terminated.
+    pub fn writePath(self: *Self, str: []u8) AtomForgeRef {
+        return self.writeTypedString(self.Path, str);
+    }
+
 };
 
 

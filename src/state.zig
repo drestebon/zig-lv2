@@ -1,3 +1,14 @@
+// TODO: in AtomString has a _fixed length buffer_, which might be ok,
+//       but string atoms length dependend on a lot on their origin.
+//       can we make an exception for AtomString, for example, or types with this property
+//       in setParameter below, and restore?
+//       with the current implementation, a string of the length of the buffer is copied :D
+//       how longh should a buffer be, lol?
+//
+// TODO: what if we want to do something particular in restore for a plugin?
+//       in sampler, the path to the sample is in the state, but then, after
+//       the state is restored, we want to load the actual samples
+
 const std = @import("std");
 const lv2 = @import("lv2.zig");
 
@@ -13,29 +24,31 @@ const StateStatus = enum(c_int) {
 };
 
 pub fn StateMap(comptime State: type) type {
-    var fields: [std.meta.fields(State).len]std.builtin.Type.StructField = undefined;
+    const n = std.meta.fields(State).len;
+    comptime var field_names: [n][] const u8 = undefined;
+    comptime var field_types: [n] type = undefined;
+    comptime var field_attrs: [n] std.builtin.Type.StructField.Attributes = undefined;
 
-    for (std.meta.fields(State), 0..) |field, i| {
-        fields[i] = .{
-            .name = field.name,
-            .type = u32,
+    inline for (std.meta.fields(State), 0..) |field, i| {
+        field_names[i] = field.name;
+        field_types[i] = u32;
+        field_attrs[i] = .{
+            .@"comptime" = false,
+            .@"align" = @alignOf(u32),
             .default_value_ptr = null,
-            .is_comptime = false,
-            .alignment = @alignOf(u32),
         };
     }
 
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &fields,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        }
-    });
+    return @Struct(
+        .auto,
+        null,
+        &field_names,
+        &field_types,
+        &field_attrs
+    );
 }
 
-pub fn StateManager(comptime State: type, comptime PluginHandle: type) type {
+pub fn StateManager(comptime State: type, comptime PluginHandle: type, comptime post_restore: ?fn(handle: *PluginHandle) void) type {
     //var SM = StateMap(State);
     return struct {
         const Self = @This();
@@ -127,22 +140,28 @@ pub fn StateManager(comptime State: type, comptime PluginHandle: type) type {
             inline for (std.meta.fields(State)) |field| {
                 const key = @field(state_parent_ptr.state_urid_map, field.name);
 
-                const field_name = field.name;
-                _ = field_name;
-
                 var vsize: usize = 0;
                 var vtype: u32  = 0;
                 var vflags: u32 = 0;
 
                 if (retrieve.?(state_handle, key, &vsize, &vtype, &vflags)) |v| {
-                    const to = @TypeOf(@field(state_parent_ptr.state, field.name).body);
-                    const atm : *const to = @ptrCast(@alignCast(v));
-                    @field(state_parent_ptr.state, field.name).body = atm.*;
-                    @field(state_parent_ptr.state, field.name).atom.size = std.math.cast(lv2.urid.URID, vsize) orelse 0;
+                    //const to = @TypeOf(@field(state_parent_ptr.state, field.name).body);
+                    //const atm : *const to = @ptrCast(@alignCast(v));
+                    //@field(state_parent_ptr.state, field.name).body = atm.*;
+                    // NOTE: This looks uglier, but doesn't copy more than the actual size, if
+                    //       the state buffer is bigger than incomming atoms
+                    const size = std.math.cast(lv2.urid.URID, vsize) orelse 0;
+                    var dst_ : [*]u8 = @ptrCast(&@field(state_parent_ptr.state, field.name).body);
+                    const dst : []u8 = dst_[0..size];
+                    const src : [*]const u8 = @ptrCast(v);
+                    @memcpy(dst, src);
+                    @field(state_parent_ptr.state, field.name).atom.size = size;
                     @field(state_parent_ptr.state, field.name).atom.kind = vtype;
                 }
                 else status = 4;
             }
+
+            if (post_restore) |pr| { pr(plug_ptr); }
 
             return status;
         }

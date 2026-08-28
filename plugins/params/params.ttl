@@ -3,11 +3,12 @@
 @prefix lv2: <http://lv2plug.in/ns/lv2core#> .
 @prefix param: <http://lv2plug.in/ns/ext/parameters#> .
 @prefix patch: <http://lv2plug.in/ns/ext/patch#> .
-@prefix plug: <http://augustera.me/params#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix state: <http://lv2plug.in/ns/ext/state#> .
 @prefix urid: <http://lv2plug.in/ns/ext/urid#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+@prefix plug: <http://augustera.me/params#> .
 
 # An existing parameter or RDF property can be used as a parameter.  The LV2
 # parameters extension <http://lv2plug.in/ns/ext/parameters> defines many

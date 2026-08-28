@@ -51,3 +51,4 @@ pub fn getFeatureData(features: [*:null]const? *const c.LV2_Feature, uri: []cons
 pub fn queryFeature(features: [*:null]const? *const c.LV2_Feature, comptime T: type) ?*T {
     return @field(T, "fromData")(getFeatureData(features, @field(T, "toURI")()) orelse return null);
 }
+

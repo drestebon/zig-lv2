@@ -1,0 +1,80 @@
+@prefix atom:  <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap:  <http://usefulinc.com/ns/doap#>.
+@prefix lv2:   <http://lv2plug.in/ns/lv2core#>.
+@prefix param: <http://lv2plug.in/ns/ext/parameters#> .
+@prefix patch: <http://lv2plug.in/ns/ext/patch#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#>.
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix ui:    <http://lv2plug.in/ns/extensions/ui#> .
+@prefix urid:  <http://lv2plug.in/ns/ext/urid#> .
+@prefix work:  <http://lv2plug.in/ns/ext/worker#>.
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+
+@prefix plug: <http://augustera.me/sampler#> .
+
+plug:sample
+    a lv2:Parameter ;
+    rdfs:label "sample" ;
+    rdfs:range atom:Path .
+
+plug:gain
+    a lv2:Parameter ;
+    rdfs:label "gain" ;
+    rdfs:range atom:Float ;
+    lv2:minimum -90.0 ;
+    lv2:maximum 10.0 .
+
+<http://augustera.me/sampler>
+    a lv2:Plugin ;
+    lv2:binary <libsampler.so> ;
+    doap:name "WIPSampler" ;
+    doap:license <http://usefulinc.com/doap/licenses/gpl> ;
+    lv2:requiredFeature state:loadDefaultState ,
+                        urid:map ,
+                        work:schedule ;
+    lv2:optionalFeature lv2:hardRTCapable;
+    lv2:extensionData state:interface ,
+                     work:interface ;
+    ui:ui plug:ui ;
+    patch:writable plug:sample ,
+                   plug:gain ;
+    lv2:port [
+        a lv2:InputPort ,
+            atom:AtomPort ;
+        atom:bufferType atom:Sequence ;
+        atom:supports <http://lv2plug.in/ns/ext/midi#MidiEvent> ,
+            patch:Message ;
+        lv2:designation lv2:control ;
+        lv2:index 0 ;
+        lv2:symbol "control" ;
+        lv2:name "Control"
+    ] , [
+        a lv2:OutputPort ,
+            atom:AtomPort ;
+        atom:bufferType atom:Sequence ;
+        atom:supports patch:Message ;
+        lv2:designation lv2:control ;
+        lv2:index 1 ;
+        lv2:symbol "notify" ;
+        lv2:name "Notify"
+    ] , [
+        a lv2:AudioPort ,
+            lv2:OutputPort ;
+        lv2:index 2 ;
+        lv2:symbol "out" ;
+        lv2:name "Out"
+    ] ;
+    state:state [
+        plug:sample <click.wav> ;
+        plug:gain "0.1"^^xsd:float
+    ] .
+
+plug:ui
+    a ui:X11UI ;
+    lv2:optionalFeature ui:requestValue ;
+    lv2:requiredFeature urid:map ,
+                        ui:idleInterface ;
+    lv2:extensionData ui:idleInterface,
+                      ui:showInterface ;
+    lv2:binary <libsampler_ui.so> .
+

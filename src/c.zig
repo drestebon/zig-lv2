@@ -7,11 +7,14 @@ pub const headers = @cImport({
 
     @cInclude("lv2/atom/atom.h");
 
-    @cInclude("atom_util.h");
     @cInclude("lv2/atom/forge.h");
+    @cInclude("lv2/parameters/parameters.h");
 
     @cInclude("lv2/midi/midi.h");
     @cInclude("lv2/patch/patch.h");
 
     @cInclude("lv2/state/state.h");
+    @cInclude("lv2/worker/worker.h");
+
+    @cInclude("lv2/ui/ui.h");
 });

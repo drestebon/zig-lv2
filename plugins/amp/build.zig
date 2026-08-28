@@ -27,7 +27,7 @@ pub fn build(b: *std.Build) !void {
         .linkage = .dynamic,
         .version = .{ .major = 0, .minor = 0, .patch = 2 },
         .root_module = b.createModule(.{
-            .root_source_file = b.path(cwd_path ++ "src/" ++ eg_name ++ ".zig"),
+            .root_source_file = b.path(cwd_path ++ eg_name ++ ".zig"),
             .target = options.target,
             .optimize = options.optimize,
         }),
@@ -41,7 +41,7 @@ pub fn build(b: *std.Build) !void {
     });
 
     // install manifest
-    const source = cwd_path ++ "src/" ++ eg_name ++ ".ttl";
+    const source = cwd_path ++ eg_name ++ ".ttl";
     const dest = eg_name ++ ".lv2/manifest.ttl";
     const install_manifest = b.addInstallFileWithDir(b.path(source), .prefix, dest);
     install_dll.step.dependOn(&install_manifest.step);
