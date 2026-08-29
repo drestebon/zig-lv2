@@ -1,8 +1,11 @@
 TODO
 ====
 
+# sampler
+
+    * resample for samplerate
+
 # general
 
-* print_buff in utils
-    midi notes
+    * print_atom_buff midi notes
 

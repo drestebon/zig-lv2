@@ -32,7 +32,7 @@ pub const SamplerUi = lv2.ui.Ui{
 
         // atom forge
         forge: lv2.atom.forge.AtomForge = undefined,
-        forge_buf: [128]u8 align(8),
+        forge_buf: [512]u8 align(8),
 
         path: ?[]const u8 = null,
         gain : f32 = 0.0,

@@ -59,13 +59,15 @@ const MidiNoteData = extern struct {
     velocity: u8
 };
 
+const sample_path_max_len = 512;
+
 const StateManager = lv2.state.StateManager(
     struct {
-        sample: lv2.atom.AtomPath(256),
+        sample: lv2.atom.AtomPath(sample_path_max_len),
         gain: lv2.atom.AtomFloat,
 
         pub fn get_sample_path(self: *@This()) []u8 {
-            const len = @min(self.sample.atom.size, 255);
+            const len = @min(self.sample.atom.size, sample_path_max_len-1);
             self.sample.body[len] = 0; // sf_open expects a 0 terminated string
             return self.sample.body[0..len];
         }
