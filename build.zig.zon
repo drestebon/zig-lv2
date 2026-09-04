@@ -37,8 +37,8 @@
     // internet connectivity.
     .dependencies = .{
         .dvui = .{
-            .url = "git+https://github.com/david-vanderson/dvui?ref=zig16-dev#e2336b8e853f2a853872f2aa89344dbb527a79aa",
-            .hash = "dvui-0.5.0-dev-AQFJmecF3wBhD5CownKexdeioFZWJeLMRluZX_y4GyZx",
+            .url = "git+https://github.com/david-vanderson/dvui?ref=zig16-dev#4752f678b1499e6611084f6285de15639344f2a8",
+            .hash = "dvui-0.5.0-dev-AQFJmTZcAwFBUi0qoGoXznsjMpp7URpf246XhBINB-o4",
         },
     },
 

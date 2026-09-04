@@ -2,7 +2,7 @@ const std = @import("std");
 
 pub const utils = @import("utils.zig");
 
-pub const c = @import("c.zig").headers;
+const c = @import("c");
 
 pub const Descriptor = c.LV2UI_Descriptor;
 pub const Widget = c.LV2UI_Widget;

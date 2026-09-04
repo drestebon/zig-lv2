@@ -2,13 +2,14 @@ const std = @import("std");
 const lv2 = @import("lv2");
 const peaks = @import("peaks.zig");
 const uris = @import("sampler_uris.zig");
-const sf = @cImport({ @cInclude("sndfile.h"); });
+const sf = @import("sf");
 
 // a new Sample is allocated in work, the pointer is passed to respond
 // so swapping happens in the audio thread
 const Sample = struct {
     info : sf.SF_INFO,
     data : []f32,
+    frames : u32,
 };
 
 // in respond (in the audio thread), we schedule work, we send a message through
@@ -27,6 +28,8 @@ pub const Sampler = lv2.Plugin{
         control: *lv2.atom.AtomSequence,
         notify: *lv2.atom.AtomSequence,
         out: [*]f32,
+
+        sample_rate : f64,
 
         // Features
         map: *lv2.urid.URIDMap,
@@ -104,15 +107,14 @@ comptime {
 fn instantiate (
     handle: *Sampler.Handle,
     descriptor: *const lv2.Descriptor,
-    rate: f64,
+    sample_rate: f64,
     bundle_path: []const u8,
     features: lv2.Features
 ) anyerror!void {
     _ = descriptor;
-    _ = rate;
     _ = bundle_path;
-    //_ = features;
-    //_ = handle;
+
+    handle.sample_rate = sample_rate;
 
     const gpa = std.heap.c_allocator.create(std.heap.DebugAllocator(.{})) catch unreachable;
     gpa.* = .{};
@@ -165,7 +167,7 @@ fn render(handle: *Sampler.Handle, start: u32, end: u32) void {
             handle.out[i] = gain * spl.data[handle.frame];
             handle.frame += 1;
             s += 1;
-            if (handle.frame == spl.data.len) {
+            if (handle.frame == spl.frames) {
                 handle.play = false;
                 break;
             }
@@ -302,9 +304,6 @@ fn work(handle: *Sampler.Handle, responder: lv2.worker.RespondHandle, size: u32,
         // TODO: sampler.c uses read_set_file() to extract the path.
         // There is a bunch of error conditions there that we should probably handle here also
         const obj : *lv2.atom.AtomObject = @alignCast(@ptrCast(@constCast(data)));
-        // TODO:
-        // Here we change the state. in params, we use setParameter iterating over events,
-        // finding patch_Set events and setting values using setParameter
         var strp: ?*lv2.atom.AtomStringPointer = null;
         obj.query(&[_]lv2.atom.AtomObjectQuery{.{ .key = handle.uris.patch_value, .value = @ptrCast(&strp) }});
         if (strp) |p| {
@@ -372,12 +371,51 @@ fn load_sample(handle: *Sampler.Handle) ?*Sample {
     _ = sf.sf_read_float(sndfile, @ptrCast(sample.data), sample.info.frames * sample.info.channels);
     _ = sf.sf_close(sndfile);
 
+    if (sample.info.channels > 1) {
+        sample.frames = convert_to_mono(sample.data, @intCast(sample.info.channels));
+    } else {
+        sample.frames = @intCast(sample.info.frames);
+    }
+
+    const sample_rate = @as(f64, @floatFromInt(sample.info.samplerate));
+
+    if (handle.sample_rate != sample_rate) {
+        const src_ratio : f64 = handle.sample_rate / sample_rate;
+        const output_length : f64 = @ceil(sample.frames * src_ratio);
+        const output_frames : u32 = @intFromFloat(output_length);
+        const output_buff = handle.allocator.alloc(f32, output_frames) catch unreachable;
+
+        var src_data : sf.SRC_DATA = .{
+            .data_in = @ptrCast(sample.data),
+            .data_out = @ptrCast(output_buff),
+            .input_frames = sample.frames,
+            .output_frames = output_frames,
+            .src_ratio = src_ratio,
+        };
+
+        if (sf.src_simple(&src_data, sf.SRC_SINC_BEST_QUALITY, 1) != 0) {
+            handle.allocator.free(output_buff);
+        } else {
+            handle.allocator.free(sample.data);
+            sample.data = output_buff;
+            sample.frames = @intCast(src_data.output_frames_gen);
+        }
+    }
+
     return sample;
+}
+
+fn convert_to_mono(data: []f32, channels: u32) u32 {
+    var j : u32 = 0;
+    var i : u32 = 0;
+    while (i < data.len) : ({i += channels; j += 1;}) {
+        data[j] = data[i];
+    }
+    return j;
 }
 
 fn end_run(handle: *Sampler.Handle) lv2.worker.WorkerStatus {
     _ = handle;
     return lv2.worker.WorkerStatus.worker_success;
 }
-
 

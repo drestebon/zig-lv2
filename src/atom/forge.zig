@@ -1,4 +1,4 @@
-const c = @import("../c.zig").headers;
+const c = @import("c");
 const std = @import("std");
 const atom = @import("atom.zig");
 const urid = @import("../urid.zig");

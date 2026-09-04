@@ -1,9 +1,7 @@
 // X11UI via X11 SDL dvui
 const std = @import("std");
 
-const xlib = @cImport({
-    @cInclude("X11/Xlib.h");
-});
+const xlib = @import("xlib");
 const dvui = @import("dvui");
 const SDLBackend = @import("sdl-backend");
 comptime {
@@ -25,6 +23,7 @@ pub fn X11Ui(comptime PluginHandle: type, gui_frame: fn (hndl: *PluginHandle) bo
         win: ?*dvui.Window,
         ui_thread: ?std.Thread = null,
         please_die: bool = false,
+        window_open: bool,
 
         pub fn initialize(self: *Self, handle: *PluginHandle, widget: *lv2.ui.Widget, features: lv2.Features, width: u32, height: u32) void {
             self.width = width;
@@ -165,7 +164,12 @@ pub fn X11Ui(comptime PluginHandle: type, gui_frame: fn (hndl: *PluginHandle) bo
             _ = SDLBackend.c.SDL_EnableScreenSaver();
 
             // init dvui Window (maps onto a single OS window)
-            var win = try dvui.Window.init(@src(), std.heap.c_allocator, backend.backend(), .{.theme = dvui.Theme.builtin.jungle });
+            self.window_open = true;
+            var win = try dvui.Window.init(@src(), std.heap.c_allocator, backend.backend(), .{
+                .theme = dvui.Theme.builtin.jungle,
+                .open_flag = &self.window_open,
+            });
+
             defer win.deinit();
 
             self.win = &win;
@@ -218,7 +222,11 @@ pub fn X11Ui(comptime PluginHandle: type, gui_frame: fn (hndl: *PluginHandle) bo
             _ = SDLBackend.c.SDL_EnableScreenSaver();
 
             // init dvui Window (maps onto a single OS window)
-            var win = try dvui.Window.init(@src(), std.heap.c_allocator, backend.backend(), .{.theme = dvui.Theme.builtin.jungle});
+            self.window_open = true;
+            var win = try dvui.Window.init(@src(), std.heap.c_allocator, backend.backend(), .{
+                .theme = dvui.Theme.builtin.jungle,
+                .open_flag = &self.window_open,
+            });
             defer win.deinit();
 
             self.win = &win;
@@ -236,7 +244,7 @@ pub fn X11Ui(comptime PluginHandle: type, gui_frame: fn (hndl: *PluginHandle) bo
         fn ui_loop(self: *Self) !void {
             var interrupted = false;
             if (self.win) |win| if (self.backend) |*backend| {
-                main_loop: while (true) {
+                main_loop: while (self.window_open) {
                     // beginWait coordinates with waitTime below to run frames only when needed
                     const nstime = win.beginWait(interrupted);
 
@@ -258,18 +266,10 @@ pub fn X11Ui(comptime PluginHandle: type, gui_frame: fn (hndl: *PluginHandle) bo
                     const end_micros = try win.end(.{});
 
                     // first win.end(), then we might die
-                    //if (!keep_running) break :main_loop;
                     if (self.please_die) break :main_loop;
                     if (!keep_running) {
                         self.please_die = true;
                     }
-
-                    // cursor management
-                    try backend.setCursor(win.cursorRequested());
-                    try backend.textInputRect(win.textInputRequested());
-
-                    // render frame to OS
-                    try backend.renderPresent();
 
                     // waitTime and beginWait combine to achieve variable framerates
                     const wait_event_micros = win.waitTime(end_micros);

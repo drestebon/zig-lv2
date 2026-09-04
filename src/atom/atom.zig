@@ -1,8 +1,4 @@
-// TODO: all the ext_lv2 calls do very simple pointer arithmetic, which might be
-//       more efficient if ported to zig (the original is all inlined functions in header files)
-//       the zig version below calls into c code for to do that :(
-
-const c = @import("../c.zig").headers;
+const c = @import("c");
 const std = @import("std");
 const urid = @import("../urid.zig");
 pub const forge = @import("forge.zig");

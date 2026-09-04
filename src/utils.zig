@@ -1,4 +1,4 @@
-const c = @import("c.zig").headers;
+const c = @import("c");
 const std = @import("std");
 
 pub const Logger = struct {

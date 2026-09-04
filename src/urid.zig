@@ -1,4 +1,4 @@
-const c = @import("c.zig").headers;
+const c = @import("c");
 const atom_debug = @import("atom/debug.zig");
 const builtin = @import("builtin");
 

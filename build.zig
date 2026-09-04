@@ -4,14 +4,23 @@ pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    const translate_c_lv2 = b.addTranslateC(.{
+        .root_source_file = b.path("src/c.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    translate_c_lv2.addIncludePath(b.path("lv2/include"));
+
     // Module
     const mod = b.addModule("lv2", .{
         .root_source_file = b.path("src/lv2.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+        .imports = &.{
+            .{ .name = "c", .module = translate_c_lv2.createModule(), },
+        },
     });
-    mod.addIncludePath(b.path("lv2/include"));
 
     const options = .{
         .optimize = optimize,
@@ -52,9 +61,8 @@ pub fn build(b: *std.Build) !void {
     sampler_step.dependOn(&stp.step);
 
 
-
     //
-    // tests
+    // tests -- dev
     //
     const test_step = b.step("test", "Run unit tests");
     const unit_tests = b.addTest(.{
@@ -111,11 +119,10 @@ pub fn buildExample(b: *std.Build, options: anytype, comptime eg_name: []const u
             .root_source_file = b.path(cwd_path ++ eg_name ++ ".zig"),
             .target = options.target,
             .optimize = options.optimize,
+            .imports = &.{ .{ .name = "lv2", .module = options.lv2, } }
         }),
         .use_llvm = true,
     });
-
-    dll.root_module.addImport("lv2", options.lv2);
 
     // install plugin
     const install_dll = b.addInstallArtifact(dll, .{
@@ -136,6 +143,14 @@ pub fn buildSampler(b: *std.Build, options: anytype) *std.Build.Step.InstallArti
     const ttl_path = cwd_path ++ eg_name ++ ".ttl";
     const click_path = cwd_path ++ "click.wav";
 
+    const translate_c_sf = b.addTranslateC(.{
+        .root_source_file = b.path(cwd_path ++ "sf.h"),
+        .target = options.target,
+        .optimize = options.optimize,
+    });
+    translate_c_sf.linkSystemLibrary("sndfile", .{});
+    translate_c_sf.linkSystemLibrary("samplerate", .{});
+
     // build plugin
     const dll = b.addLibrary(.{
         .name = eg_name,
@@ -146,12 +161,13 @@ pub fn buildSampler(b: *std.Build, options: anytype) *std.Build.Step.InstallArti
             .target = options.target,
             .optimize = options.optimize,
             .link_libc = true,
+            .imports = &.{
+                .{ .name = "sf", .module = translate_c_sf.createModule(), },
+                .{ .name = "lv2", .module = options.lv2, }
+            }
         }),
         .use_llvm = true,
     });
-
-    dll.root_module.addImport("lv2", options.lv2);
-    dll.root_module.linkSystemLibrary("sndfile", .{});
 
     // install plugin
     const install_dll = b.addInstallArtifact(dll, .{
@@ -159,6 +175,13 @@ pub fn buildSampler(b: *std.Build, options: anytype) *std.Build.Step.InstallArti
     });
 
     // build ui
+    const translate_c_xlib = b.addTranslateC(.{
+        .root_source_file = b.path(cwd_path ++ "xlib.h"),
+        .target = options.target,
+        .optimize = options.optimize,
+    });
+    translate_c_xlib.linkSystemLibrary("X11", .{});
+
     const ui_dll = b.addLibrary(.{
         .name = eg_name ++ "_ui",
         .linkage = .dynamic,
@@ -168,12 +191,13 @@ pub fn buildSampler(b: *std.Build, options: anytype) *std.Build.Step.InstallArti
             .target = options.target,
             .optimize = options.optimize,
             .link_libc = true,
+            .imports = &.{
+                .{ .name = "xlib", .module = translate_c_xlib.createModule(), },
+                .{ .name = "lv2", .module = options.lv2, }
+            }
         }),
         .use_llvm = true,
     });
-    ui_dll.root_module.linkSystemLibrary("X11", .{});
-
-    ui_dll.root_module.addImport("lv2", options.lv2);
 
     const dvui_dep = b.dependency("dvui", .{ .target = options.target, .optimize = options.optimize, .backend = .sdl3 });
     ui_dll.root_module.addImport("dvui", dvui_dep.module("dvui_sdl3"));

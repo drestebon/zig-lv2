@@ -1,5 +1,5 @@
 const std = @import("std");
-pub const c = @import("c.zig").headers;
+pub const c = @import("c");
 
 pub const urid = @import("urid.zig");
 pub const atom = @import("atom/atom.zig");
